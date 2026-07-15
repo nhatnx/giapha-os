@@ -194,8 +194,8 @@ export default function AdminUserList({
         return;
       }
 
-      setUsers(
-        users.map((u) =>
+      setUsers((prev) =>
+        prev.map((u) =>
           u.id === user.id
             ? { ...u, person_id: null, person_full_name: null }
             : u,
