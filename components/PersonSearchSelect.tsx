@@ -30,23 +30,35 @@ export default function PersonSearchSelect({
   const [isSearching, setIsSearching] = useState(false);
 
   useEffect(() => {
-    if (searchTerm.trim().length < 2) {
+    const term = searchTerm.trim();
+    if (term.length < 2) {
       setResults([]);
+      setIsSearching(false);
       return;
     }
 
+    let cancelled = false;
     const timeoutId = setTimeout(async () => {
       setIsSearching(true);
-      const { data } = await supabase
-        .from("persons")
-        .select("id, full_name, birth_year, generation")
-        .ilike("full_name", `%${searchTerm.trim()}%`)
-        .limit(8);
-      setResults((data as PersonOption[]) ?? []);
-      setIsSearching(false);
+      try {
+        const { data, error } = await supabase
+          .from("persons")
+          .select("id, full_name, birth_year, generation")
+          .ilike("full_name", `%${term}%`)
+          .limit(8);
+
+        if (!cancelled) {
+          setResults(error ? [] : ((data as PersonOption[]) ?? []));
+        }
+      } finally {
+        if (!cancelled) setIsSearching(false);
+      }
     }, 300);
 
-    return () => clearTimeout(timeoutId);
+    return () => {
+      cancelled = true;
+      clearTimeout(timeoutId);
+    };
   }, [searchTerm, supabase]);
 
   if (selected) {
