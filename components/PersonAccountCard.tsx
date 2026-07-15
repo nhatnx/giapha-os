@@ -51,8 +51,13 @@ export default function PersonAccountCard({
     type: "success" | "error" | "info" = "info",
   ) => {
     setNotification({ message, type });
-    setTimeout(() => setNotification(null), 5000);
   };
+
+  useEffect(() => {
+    if (!notification) return;
+    const timeoutId = setTimeout(() => setNotification(null), 5000);
+    return () => clearTimeout(timeoutId);
+  }, [notification]);
 
   const handleAssign = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
