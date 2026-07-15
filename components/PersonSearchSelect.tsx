@@ -29,25 +29,39 @@ export default function PersonSearchSelect({
   const [results, setResults] = useState<PersonOption[]>([]);
   const [isSearching, setIsSearching] = useState(false);
 
+  // Chuỗi ổn định để dùng làm dependency (mảng prop đổi identity mỗi render)
+  const excludeKey = excludePersonIds.join(",");
+
   useEffect(() => {
     if (searchTerm.trim().length < 2) {
       setResults([]);
+      setIsSearching(false);
       return;
     }
 
+    let cancelled = false;
     const timeoutId = setTimeout(async () => {
       setIsSearching(true);
-      const { data } = await supabase
+      let query = supabase
         .from("persons")
         .select("id, full_name, birth_year, generation")
-        .ilike("full_name", `%${searchTerm.trim()}%`)
-        .limit(8);
+        .ilike("full_name", `%${searchTerm.trim()}%`);
+      // Loại trừ ngay trong truy vấn để person đã liên kết không chiếm chỗ trong 8 kết quả
+      if (excludeKey) {
+        query = query.not("id", "in", `(${excludeKey})`);
+      }
+      const { data } = await query.limit(8);
+      // Bỏ qua kết quả trễ của từ khóa cũ
+      if (cancelled) return;
       setResults((data as PersonOption[]) ?? []);
       setIsSearching(false);
     }, 300);
 
-    return () => clearTimeout(timeoutId);
-  }, [searchTerm, supabase]);
+    return () => {
+      cancelled = true;
+      clearTimeout(timeoutId);
+    };
+  }, [searchTerm, supabase, excludeKey]);
 
   if (selected) {
     return (

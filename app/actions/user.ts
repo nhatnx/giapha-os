@@ -4,6 +4,8 @@ import { UserRole } from "@/types";
 import { getSupabase } from "@/utils/supabase/queries";
 import { revalidatePath } from "next/cache";
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export async function changeUserRole(userId: string, newRole: UserRole) {
   const supabase = await getSupabase();
   const { error } = await supabase.rpc("set_user_role", {
@@ -52,6 +54,10 @@ export async function adminCreateUser(formData: FormData) {
     return { error: "Email và mật khẩu là bắt buộc." };
   }
 
+  if (!EMAIL_REGEX.test(email)) {
+    return { error: "Email không hợp lệ." };
+  }
+
   const supabase = await getSupabase();
 
   const { error } = await supabase.rpc("admin_create_user", {
@@ -85,6 +91,10 @@ export async function setUserPerson(userId: string, personId: string | null) {
   }
 
   revalidatePath("/dashboard/users");
+  // Trang chi tiết thành viên cũng hiển thị tài khoản liên kết
+  if (personId) {
+    revalidatePath(`/dashboard/members/${personId}`);
+  }
   return { success: true };
 }
 

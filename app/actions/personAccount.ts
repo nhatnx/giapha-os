@@ -4,6 +4,8 @@ import { PersonAccountData } from "@/types";
 import { getSupabase } from "@/utils/supabase/queries";
 import { revalidatePath } from "next/cache";
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export async function getPersonAccount(
   personId: string,
 ): Promise<PersonAccountData | null> {
@@ -32,6 +34,10 @@ export async function assignPersonAccount(
     return { error: "Email là bắt buộc." };
   }
 
+  if (!EMAIL_REGEX.test(email)) {
+    return { error: "Email không hợp lệ." };
+  }
+
   if (role !== "editor" && role !== "member") {
     return { error: "Vai trò không hợp lệ." };
   }
@@ -55,6 +61,7 @@ export async function assignPersonAccount(
   }
 
   revalidatePath(`/dashboard/members/${personId}`);
+  revalidatePath("/dashboard/users");
   return { success: true };
 }
 
@@ -70,5 +77,6 @@ export async function unassignPersonAccount(personId: string) {
   }
 
   revalidatePath(`/dashboard/members/${personId}`);
+  revalidatePath("/dashboard/users");
   return { success: true };
 }

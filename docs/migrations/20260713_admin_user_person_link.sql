@@ -94,6 +94,17 @@ BEGIN
         '{"provider":"email","providers":["email"]}', '{}', now(), now()
     );
 
+    -- Supabase Auth yêu cầu bản ghi identity email tương ứng khi tạo user thủ công
+    INSERT INTO auth.identities (
+        id, user_id, provider_id, identity_data, provider,
+        last_sign_in_at, created_at, updated_at
+    )
+    VALUES (
+        gen_random_uuid(), new_id, new_id::text,
+        jsonb_build_object('sub', new_id::text, 'email', new_email, 'email_verified', true, 'phone_verified', false),
+        'email', now(), now(), now()
+    );
+
     INSERT INTO public.profiles (id, role, is_active, person_id, created_at, updated_at)
     VALUES (new_id, new_role::public.user_role_enum, new_active, new_person_id, now(), now())
     ON CONFLICT (id) DO UPDATE SET role = EXCLUDED.role, is_active = EXCLUDED.is_active, person_id = EXCLUDED.person_id;

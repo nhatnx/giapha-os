@@ -558,6 +558,17 @@ BEGIN
         '{"provider":"email","providers":["email"]}', '{}', now(), now()
     );
 
+    -- Supabase Auth yêu cầu bản ghi identity email tương ứng khi tạo user thủ công
+    INSERT INTO auth.identities (
+        id, user_id, provider_id, identity_data, provider,
+        last_sign_in_at, created_at, updated_at
+    )
+    VALUES (
+        gen_random_uuid(), new_id, new_id::text,
+        jsonb_build_object('sub', new_id::text, 'email', new_email, 'email_verified', true, 'phone_verified', false),
+        'email', now(), now(), now()
+    );
+
     INSERT INTO public.profiles (id, role, is_active, person_id, created_at, updated_at)
     VALUES (new_id, new_role::public.user_role_enum, new_active, new_person_id, now(), now())
     ON CONFLICT (id) DO UPDATE SET role = EXCLUDED.role, is_active = EXCLUDED.is_active, person_id = EXCLUDED.person_id;
@@ -774,6 +785,17 @@ BEGIN
         '{"provider":"email","providers":["email"]}', '{}', now(), now()
     );
 
+    -- Supabase Auth yêu cầu bản ghi identity email tương ứng khi tạo user thủ công
+    INSERT INTO auth.identities (
+        id, user_id, provider_id, identity_data, provider,
+        last_sign_in_at, created_at, updated_at
+    )
+    VALUES (
+        gen_random_uuid(), new_id, new_id::text,
+        jsonb_build_object('sub', new_id::text, 'email', account_email, 'email_verified', true, 'phone_verified', false),
+        'email', now(), now(), now()
+    );
+
     -- Trigger on_auth_user_created đã tạo sẵn profile 'member' → cập nhật lại
     INSERT INTO public.profiles (id, role, is_active, person_id, created_at, updated_at)
     VALUES (new_id, account_role::public.user_role_enum, true, target_person_id, now(), now())
@@ -818,6 +840,10 @@ BEGIN
     END IF;
 
     UPDATE public.profiles SET person_id = NULL WHERE person_id = target_person_id;
+    IF NOT FOUND THEN
+        -- Phòng race: liên kết vừa bị gỡ giữa lúc kiểm tra và cập nhật
+        RAISE EXCEPTION 'Thành viên này chưa được liên kết với tài khoản nào.';
+    END IF;
 END;
 $$;
 REVOKE ALL ON FUNCTION public.unassign_person_account(uuid) FROM PUBLIC;

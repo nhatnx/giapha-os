@@ -19,6 +19,13 @@ DROP TABLE IF EXISTS public.profiles CASCADE;
 
 -- 3. DROP FUNCTIONS
 -- Using CASCADE to ensure any remaining dependent objects are also dropped
+DROP FUNCTION IF EXISTS public.unassign_person_account(uuid) CASCADE;
+DROP FUNCTION IF EXISTS public.assign_person_account(uuid, text, text, text) CASCADE;
+DROP FUNCTION IF EXISTS public.get_person_account(uuid) CASCADE;
+DROP FUNCTION IF EXISTS public.can_view_person(uuid) CASCADE;
+DROP FUNCTION IF EXISTS public.get_my_visible_person_ids() CASCADE;
+DROP FUNCTION IF EXISTS public.current_person_id() CASCADE;
+DROP FUNCTION IF EXISTS public.get_visible_person_ids(uuid) CASCADE;
 DROP FUNCTION IF EXISTS public.set_user_active_status(uuid, boolean) CASCADE;
 DROP FUNCTION IF EXISTS public.set_user_person(uuid, uuid) CASCADE;
 DROP FUNCTION IF EXISTS public.admin_create_user(text, text, text, boolean) CASCADE;
@@ -29,10 +36,12 @@ DROP FUNCTION IF EXISTS public.get_admin_users() CASCADE;
 DROP FUNCTION IF EXISTS public.handle_first_user_confirmation() CASCADE;
 DROP FUNCTION IF EXISTS public.handle_new_user() CASCADE;
 DROP FUNCTION IF EXISTS public.is_admin() CASCADE;
+DROP FUNCTION IF EXISTS public.is_editor() CASCADE;
 DROP FUNCTION IF EXISTS public.handle_updated_at() CASCADE;
 
 -- 4. DROP CUSTOM TYPES
 DROP TYPE IF EXISTS public.admin_user_data CASCADE;
+DROP TYPE IF EXISTS public.person_account_data CASCADE;
 
 -- 5. DROP ENUMS
 DROP TYPE IF EXISTS public.user_role_enum CASCADE;

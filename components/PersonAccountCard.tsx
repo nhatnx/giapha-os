@@ -22,6 +22,186 @@ interface Notification {
   type: "success" | "error" | "info";
 }
 
+// Hiển thị chi tiết tài khoản đã liên kết (email, vai trò, trạng thái)
+function LinkedAccountDetails({
+  account,
+  isSubmitting,
+  onUnassign,
+}: Readonly<{
+  account: PersonAccountData;
+  isSubmitting: boolean;
+  onUnassign: () => void;
+}>) {
+  return (
+    <div className="space-y-4">
+      <div>
+        <dt className="text-[11px] font-bold text-stone-500 uppercase tracking-wider mb-1">
+          Email
+        </dt>
+        <dd className="text-stone-900 font-medium bg-white px-3 py-2 rounded-lg border border-stone-200/60 shadow-xs break-all text-sm">
+          {account.email}
+        </dd>
+      </div>
+      <div className="flex items-center gap-2">
+        <span
+          className={`inline-flex items-center px-2 py-1 rounded-md text-xs font-medium ${
+            account.role === "admin"
+              ? "bg-amber-100 text-amber-800 border border-amber-200"
+              : account.role === "editor"
+                ? "bg-sky-100 text-sky-800 border border-sky-200"
+                : "bg-stone-100 text-stone-600 border border-stone-200"
+          }`}
+        >
+          {account.role}
+        </span>
+        <span
+          className={`inline-flex items-center px-2 py-1 rounded-md text-xs font-medium ${
+            account.is_active
+              ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+              : "bg-stone-100 text-stone-800 border border-stone-200"
+          }`}
+        >
+          {account.is_active ? "Đã duyệt" : "Chờ duyệt"}
+        </span>
+      </div>
+      <button
+        onClick={onUnassign}
+        disabled={isSubmitting}
+        className="w-full flex items-center justify-center gap-2 px-3 py-2 text-sm font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200/60 rounded-lg transition-colors disabled:opacity-50"
+      >
+        <Link2Off className="size-4" />
+        {isSubmitting ? "Đang xử lý..." : "Huỷ liên kết"}
+      </button>
+    </div>
+  );
+}
+
+// Modal gán tài khoản cho thành viên
+function AssignAccountModal({
+  isAdmin,
+  isSubmitting,
+  onClose,
+  onSubmit,
+}: Readonly<{
+  isAdmin: boolean;
+  isSubmitting: boolean;
+  onClose: () => void;
+  onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
+}>) {
+  return (
+    <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-stone-900/40 backdrop-blur-sm transition-opacity duration-300">
+      <div className="bg-white/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-stone-200/60 w-full max-w-md overflow-hidden transform transition-all">
+        <div className="px-6 py-5 border-b border-stone-100/80 flex justify-between items-center bg-stone-50/50">
+          <h3 className="text-xl font-serif font-bold text-stone-800">
+            Gán Tài Khoản
+          </h3>
+          <button
+            onClick={onClose}
+            className="text-stone-400 hover:text-stone-600 transition-colors size-8 flex items-center justify-center hover:bg-stone-100 rounded-full"
+          >
+            <svg
+              className="size-5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M6 18L18 6M6 6l12 12"
+              />
+            </svg>
+          </button>
+        </div>
+
+        <form onSubmit={onSubmit} className="p-6">
+          <div className="space-y-4">
+            <div>
+              <label
+                htmlFor="assign-account-email"
+                className="block text-sm font-medium text-stone-700 mb-1"
+              >
+                Email <span className="text-red-500">*</span>
+              </label>
+              <input
+                id="assign-account-email"
+                type="email"
+                name="email"
+                required
+                className="w-full px-3 py-2 sm:py-2.5 bg-white text-stone-900 placeholder-stone-400 border border-stone-300 rounded-lg shadow-sm focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 transition-colors"
+                placeholder="email@example.com"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="assign-account-password"
+                className="block text-sm font-medium text-stone-700 mb-1"
+              >
+                Mật khẩu
+              </label>
+              <input
+                id="assign-account-password"
+                type="password"
+                name="password"
+                minLength={6}
+                className="w-full px-3 py-2 sm:py-2.5 bg-white text-stone-900 placeholder-stone-400 border border-stone-300 rounded-lg shadow-sm focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 transition-colors"
+                placeholder="Ít nhất 6 ký tự"
+              />
+              <p className="mt-1 text-xs text-stone-500">
+                Chỉ cần nếu email này chưa có tài khoản.
+              </p>
+            </div>
+
+            <div>
+              {isAdmin ? (
+                <>
+                  <label
+                    htmlFor="assign-account-role"
+                    className="block text-sm font-medium text-stone-700 mb-1"
+                  >
+                    Vai trò
+                  </label>
+                  <select
+                    id="assign-account-role"
+                    name="role"
+                    className="w-full px-3 py-2 sm:py-2.5 bg-white text-stone-900 placeholder-stone-400 border border-stone-300 rounded-lg shadow-sm focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 transition-colors"
+                    defaultValue="member"
+                  >
+                    <option value="member">Thành viên (Member)</option>
+                    <option value="editor">Biên tập (Editor)</option>
+                  </select>
+                </>
+              ) : (
+                <>
+                  <p className="block text-sm font-medium text-stone-700 mb-1">
+                    Vai trò
+                  </p>
+                  {/* Editor chỉ được gán role member — enforce thật sự ở assign_person_account */}
+                  <input type="hidden" name="role" value="member" />
+                  <div className="w-full px-3 py-2 sm:py-2.5 bg-stone-50 text-stone-500 border border-stone-200 rounded-lg shadow-sm">
+                    Thành viên (Member)
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-8 flex justify-end gap-3 pt-2">
+            <button type="button" onClick={onClose} className="btn">
+              Hủy
+            </button>
+            <button type="submit" disabled={isSubmitting} className="btn-primary">
+              {isSubmitting ? "Đang xử lý..." : "Gán tài khoản"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 export default function PersonAccountCard({
   personId,
   initialLinkedAccount,
@@ -155,46 +335,11 @@ export default function PersonAccountCard({
       </h3>
 
       {linkedAccount ? (
-        <div className="space-y-4">
-          <div>
-            <dt className="text-[11px] font-bold text-stone-500 uppercase tracking-wider mb-1">
-              Email
-            </dt>
-            <dd className="text-stone-900 font-medium bg-white px-3 py-2 rounded-lg border border-stone-200/60 shadow-xs break-all text-sm">
-              {linkedAccount.email}
-            </dd>
-          </div>
-          <div className="flex items-center gap-2">
-            <span
-              className={`inline-flex items-center px-2 py-1 rounded-md text-xs font-medium ${
-                linkedAccount.role === "admin"
-                  ? "bg-amber-100 text-amber-800 border border-amber-200"
-                  : linkedAccount.role === "editor"
-                    ? "bg-sky-100 text-sky-800 border border-sky-200"
-                    : "bg-stone-100 text-stone-600 border border-stone-200"
-              }`}
-            >
-              {linkedAccount.role}
-            </span>
-            <span
-              className={`inline-flex items-center px-2 py-1 rounded-md text-xs font-medium ${
-                linkedAccount.is_active
-                  ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                  : "bg-stone-100 text-stone-800 border border-stone-200"
-              }`}
-            >
-              {linkedAccount.is_active ? "Đã duyệt" : "Chờ duyệt"}
-            </span>
-          </div>
-          <button
-            onClick={handleUnassign}
-            disabled={isSubmitting}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 text-sm font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200/60 rounded-lg transition-colors disabled:opacity-50"
-          >
-            <Link2Off className="size-4" />
-            {isSubmitting ? "Đang xử lý..." : "Huỷ liên kết"}
-          </button>
-        </div>
+        <LinkedAccountDetails
+          account={linkedAccount}
+          isSubmitting={isSubmitting}
+          onUnassign={handleUnassign}
+        />
       ) : (
         <div className="space-y-4">
           <p className="text-sm text-stone-500">
@@ -211,109 +356,13 @@ export default function PersonAccountCard({
         </div>
       )}
 
-      {/* Assign Account Modal */}
       {isAssignModalOpen && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-stone-900/40 backdrop-blur-sm transition-opacity duration-300">
-          <div className="bg-white/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-stone-200/60 w-full max-w-md overflow-hidden transform transition-all">
-            <div className="px-6 py-5 border-b border-stone-100/80 flex justify-between items-center bg-stone-50/50">
-              <h3 className="text-xl font-serif font-bold text-stone-800">
-                Gán Tài Khoản
-              </h3>
-              <button
-                onClick={() => setIsAssignModalOpen(false)}
-                className="text-stone-400 hover:text-stone-600 transition-colors size-8 flex items-center justify-center hover:bg-stone-100 rounded-full"
-              >
-                <svg
-                  className="size-5"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M6 18L18 6M6 6l12 12"
-                  />
-                </svg>
-              </button>
-            </div>
-
-            <form onSubmit={handleAssign} className="p-6">
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-stone-700 mb-1">
-                    Email <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="email"
-                    name="email"
-                    required
-                    className="w-full px-3 py-2 sm:py-2.5 bg-white text-stone-900 placeholder-stone-400 border border-stone-300 rounded-lg shadow-sm focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 transition-colors"
-                    placeholder="email@example.com"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-stone-700 mb-1">
-                    Mật khẩu
-                  </label>
-                  <input
-                    type="password"
-                    name="password"
-                    minLength={6}
-                    className="w-full px-3 py-2 sm:py-2.5 bg-white text-stone-900 placeholder-stone-400 border border-stone-300 rounded-lg shadow-sm focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 transition-colors"
-                    placeholder="Ít nhất 6 ký tự"
-                  />
-                  <p className="mt-1 text-xs text-stone-500">
-                    Chỉ cần nếu email này chưa có tài khoản.
-                  </p>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-stone-700 mb-1">
-                    Vai trò
-                  </label>
-                  {isAdmin ? (
-                    <select
-                      name="role"
-                      className="w-full px-3 py-2 sm:py-2.5 bg-white text-stone-900 placeholder-stone-400 border border-stone-300 rounded-lg shadow-sm focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 transition-colors"
-                      defaultValue="member"
-                    >
-                      <option value="member">Thành viên (Member)</option>
-                      <option value="editor">Biên tập (Editor)</option>
-                    </select>
-                  ) : (
-                    <>
-                      {/* Editor chỉ được gán role member — enforce thật sự ở assign_person_account */}
-                      <input type="hidden" name="role" value="member" />
-                      <div className="w-full px-3 py-2 sm:py-2.5 bg-stone-50 text-stone-500 border border-stone-200 rounded-lg shadow-sm">
-                        Thành viên (Member)
-                      </div>
-                    </>
-                  )}
-                </div>
-              </div>
-
-              <div className="mt-8 flex justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsAssignModalOpen(false)}
-                  className="btn"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="btn-primary"
-                >
-                  {isSubmitting ? "Đang xử lý..." : "Gán tài khoản"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <AssignAccountModal
+          isAdmin={isAdmin}
+          isSubmitting={isSubmitting}
+          onClose={() => setIsAssignModalOpen(false)}
+          onSubmit={handleAssign}
+        />
       )}
     </div>
   );
