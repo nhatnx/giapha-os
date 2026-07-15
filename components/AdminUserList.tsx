@@ -178,9 +178,10 @@ export default function AdminUserList({
       );
       return;
     }
+    const personLabel = user.person_full_name ?? "thành viên này";
     if (
       !confirm(
-        `Bạn có chắc chắn muốn hủy liên kết thành viên "${user.person_full_name}" khỏi tài khoản ${user.email}? Tài khoản sẽ không còn thấy cây gia phả.`,
+        `Bạn có chắc chắn muốn hủy liên kết thành viên "${personLabel}" khỏi tài khoản ${user.email}? Tài khoản sẽ không còn thấy cây gia phả.`,
       )
     )
       return;
