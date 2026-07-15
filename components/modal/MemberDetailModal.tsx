@@ -2,7 +2,8 @@
 
 import MemberDetailContent from "@/context/MemberDetailContent";
 import MemberForm from "@/components/MemberForm";
-import { Person } from "@/types";
+import { getPersonAccount } from "@/app/actions/personAccount";
+import { Person, PersonAccountData } from "@/types";
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertCircle, ArrowLeft, Edit2, ExternalLink, X } from "lucide-react";
 import Link from "next/link";
@@ -31,6 +32,9 @@ export default function MemberDetailModal() {
     string,
     unknown
   > | null>(null);
+  const [linkedAccount, setLinkedAccount] = useState<PersonAccountData | null>(
+    null,
+  );
 
   const closeModal = () => {
     setMemberModalId(null);
@@ -66,6 +70,13 @@ export default function MemberDetailModal() {
         } else {
           setPrivateData(null);
         }
+
+        // 3. Fetch Linked Account if can edit (admin/editor)
+        if (canEdit) {
+          setLinkedAccount(await getPersonAccount(id));
+        } else {
+          setLinkedAccount(null);
+        }
       } catch (err) {
         console.error("Error fetching member details:", err);
         // @ts-expect-error - err is caught as unknown, but we check for message
@@ -74,7 +85,7 @@ export default function MemberDetailModal() {
         setLoading(false);
       }
     },
-    [isAdmin, supabase],
+    [isAdmin, canEdit, supabase],
   );
 
   // Sync state with URL parameter or create mode
@@ -96,6 +107,7 @@ export default function MemberDetailModal() {
       timeoutId = setTimeout(() => {
         setPerson(null);
         setPrivateData(null);
+        setLinkedAccount(null);
         setError(null);
         setIsEditing(false);
       }, 300);
@@ -309,6 +321,7 @@ export default function MemberDetailModal() {
                     privateData={privateData}
                     isAdmin={isAdmin}
                     canEdit={canEdit}
+                    linkedAccount={linkedAccount}
                   />
                 </motion.div>
               ) : null}

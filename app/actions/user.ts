@@ -46,6 +46,7 @@ export async function adminCreateUser(formData: FormData) {
 
   const isActiveStr = formData.get("is_active")?.toString();
   const isActive = isActiveStr === "false" ? false : true;
+  const personId = formData.get("person_id")?.toString() || null;
 
   if (!email || !password) {
     return { error: "Email và mật khẩu là bắt buộc." };
@@ -58,10 +59,28 @@ export async function adminCreateUser(formData: FormData) {
     new_password: password,
     new_role: role,
     new_active: isActive,
+    new_person_id: personId,
   });
 
   if (error) {
     console.error("Failed to create user:", error);
+    return { error: error.message };
+  }
+
+  revalidatePath("/dashboard/users");
+  return { success: true };
+}
+
+// Gán/hủy gán thành viên cho tài khoản có sẵn (personId = null để hủy liên kết)
+export async function setUserPerson(userId: string, personId: string | null) {
+  const supabase = await getSupabase();
+  const { error } = await supabase.rpc("set_user_person", {
+    target_user_id: userId,
+    new_person_id: personId,
+  });
+
+  if (error) {
+    console.error("Failed to set user person:", error);
     return { error: error.message };
   }
 

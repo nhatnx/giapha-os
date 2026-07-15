@@ -20,7 +20,9 @@ DROP TABLE IF EXISTS public.profiles CASCADE;
 -- 3. DROP FUNCTIONS
 -- Using CASCADE to ensure any remaining dependent objects are also dropped
 DROP FUNCTION IF EXISTS public.set_user_active_status(uuid, boolean) CASCADE;
+DROP FUNCTION IF EXISTS public.set_user_person(uuid, uuid) CASCADE;
 DROP FUNCTION IF EXISTS public.admin_create_user(text, text, text, boolean) CASCADE;
+DROP FUNCTION IF EXISTS public.admin_create_user(text, text, text, boolean, uuid) CASCADE;
 DROP FUNCTION IF EXISTS public.delete_user(uuid) CASCADE;
 DROP FUNCTION IF EXISTS public.set_user_role(uuid, text) CASCADE;
 DROP FUNCTION IF EXISTS public.get_admin_users() CASCADE;
