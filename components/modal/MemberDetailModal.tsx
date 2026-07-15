@@ -71,9 +71,15 @@ export default function MemberDetailModal() {
           setPrivateData(null);
         }
 
+const requestIdRef = useRef(0);
+
         // 3. Fetch Linked Account if can edit (admin/editor)
         if (canEdit) {
-          setLinkedAccount(await getPersonAccount(id));
+          const requestId = ++requestIdRef.current;
+          const account = await getPersonAccount(id);
+          if (requestId === requestIdRef.current) {
+            setLinkedAccount(account);
+          }
         } else {
           setLinkedAccount(null);
         }
