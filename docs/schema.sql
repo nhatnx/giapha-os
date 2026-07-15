@@ -303,8 +303,9 @@ FOR SELECT TO authenticated
 USING (
   public.is_admin()
   OR (
-    person_a IN (SELECT person_id FROM public.get_my_visible_person_ids())
-    AND person_b IN (SELECT person_id FROM public.get_my_visible_person_ids())
+    SELECT COUNT(DISTINCT v.person_id) = 2
+    FROM public.get_my_visible_person_ids() v
+    WHERE v.person_id IN (person_a, person_b)
   )
 );
 

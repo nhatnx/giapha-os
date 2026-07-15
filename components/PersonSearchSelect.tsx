@@ -33,7 +33,8 @@ export default function PersonSearchSelect({
   const excludeKey = excludePersonIds.join(",");
 
   useEffect(() => {
-    if (searchTerm.trim().length < 2) {
+    const term = searchTerm.trim();
+    if (term.length < 2) {
       setResults([]);
       setIsSearching(false);
       return;
@@ -42,26 +43,30 @@ export default function PersonSearchSelect({
     let cancelled = false;
     const timeoutId = setTimeout(async () => {
       setIsSearching(true);
-      let query = supabase
-        .from("persons")
-        .select("id, full_name, birth_year, generation")
-        .ilike("full_name", `%${searchTerm.trim()}%`);
-      // Loại trừ ngay trong truy vấn để person đã liên kết không chiếm chỗ trong 8 kết quả
-      if (excludeKey) {
-        query = query.not("id", "in", `(${excludeKey})`);
+      try {
+        let query = supabase
+          .from("persons")
+          .select("id, full_name, birth_year, generation")
+          .ilike("full_name", `%${term}%`);
+        // Loại trừ ngay trong truy vấn để person đã liên kết không chiếm chỗ trong 8 kết quả
+        if (excludeKey) {
+          query = query.not("id", "in", `(${excludeKey})`);
+        }
+        const { data, error } = await query.limit(8);
+
+        if (!cancelled) {
+          setResults(error ? [] : ((data as PersonOption[]) ?? []));
+        }
+      } finally {
+        if (!cancelled) setIsSearching(false);
       }
-      const { data } = await query.limit(8);
-      // Bỏ qua kết quả trễ của từ khóa cũ
-      if (cancelled) return;
-      setResults((data as PersonOption[]) ?? []);
-      setIsSearching(false);
     }, 300);
 
     return () => {
       cancelled = true;
       clearTimeout(timeoutId);
     };
-  }, [searchTerm, supabase, excludeKey]);
+  }, [searchTerm, supabase]);
 
   if (selected) {
     return (
