@@ -1,8 +1,9 @@
 "use client";
 
 import DefaultAvatar from "@/components/DefaultAvatar";
+import PersonAccountCard from "@/components/PersonAccountCard";
 import RelationshipManager from "@/components/RelationshipManager";
-import { Person } from "@/types";
+import { Person, PersonAccountData } from "@/types";
 import {
   calculateAge,
   formatDisplayDate,
@@ -34,6 +35,7 @@ interface MemberDetailContentProps {
   privateData: Record<string, unknown> | null;
   isAdmin: boolean;
   canEdit?: boolean;
+  linkedAccount?: PersonAccountData | null;
 }
 
 export default function MemberDetailContent({
@@ -41,6 +43,7 @@ export default function MemberDetailContent({
   privateData,
   isAdmin,
   canEdit = false,
+  linkedAccount = null,
 }: Readonly<MemberDetailContentProps>) {
   const [isNoteExpanded, setIsNoteExpanded] = useState(false);
   const [relStats, setRelStats] = useState<{
@@ -660,6 +663,16 @@ export default function MemberDetailContent({
                 </div>
               )}
             </motion.div>
+
+            {canEdit && (
+              <motion.div layout variants={itemVariants}>
+                <PersonAccountCard
+                  personId={person.id}
+                  initialLinkedAccount={linkedAccount}
+                  isAdmin={isAdmin}
+                />
+              </motion.div>
+            )}
           </div>
         </div>
       </div>

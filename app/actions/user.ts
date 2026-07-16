@@ -4,6 +4,8 @@ import { UserRole } from "@/types";
 import { getSupabase } from "@/utils/supabase/queries";
 import { revalidatePath } from "next/cache";
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export async function changeUserRole(userId: string, newRole: UserRole) {
   const supabase = await getSupabase();
   const { error } = await supabase.rpc("set_user_role", {
@@ -46,9 +48,14 @@ export async function adminCreateUser(formData: FormData) {
 
   const isActiveStr = formData.get("is_active")?.toString();
   const isActive = isActiveStr === "false" ? false : true;
+  const personId = formData.get("person_id")?.toString() || null;
 
   if (!email || !password) {
     return { error: "Email và mật khẩu là bắt buộc." };
+  }
+
+  if (!EMAIL_REGEX.test(email)) {
+    return { error: "Email không hợp lệ." };
   }
 
   const supabase = await getSupabase();
@@ -58,6 +65,7 @@ export async function adminCreateUser(formData: FormData) {
     new_password: password,
     new_role: role,
     new_active: isActive,
+    new_person_id: personId,
   });
 
   if (error) {
@@ -66,6 +74,27 @@ export async function adminCreateUser(formData: FormData) {
   }
 
   revalidatePath("/dashboard/users");
+  return { success: true };
+}
+
+// Gán/hủy gán thành viên cho tài khoản có sẵn (personId = null để hủy liên kết)
+export async function setUserPerson(userId: string, personId: string | null) {
+  const supabase = await getSupabase();
+  const { error } = await supabase.rpc("set_user_person", {
+    target_user_id: userId,
+    new_person_id: personId,
+  });
+
+  if (error) {
+    console.error("Failed to set user person:", error);
+    return { error: error.message };
+  }
+
+  revalidatePath("/dashboard/users");
+  // Trang chi tiết thành viên cũng hiển thị tài khoản liên kết
+  if (personId) {
+    revalidatePath(`/dashboard/members/${personId}`);
+  }
   return { success: true };
 }
 

@@ -4,12 +4,17 @@ import {
   adminCreateUser,
   changeUserRole,
   deleteUser,
+  setUserPerson,
   toggleUserStatus,
 } from "@/app/actions/user";
 import config from "@/app/config";
+import PersonSearchSelect, {
+  PersonOption,
+} from "@/components/PersonSearchSelect";
 import { AdminUserData, UserRole } from "@/types";
 import { AnimatePresence, motion } from "framer-motion";
-import { Trash } from "lucide-react";
+import { Link2Off, Trash, UserPlus } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 interface AdminUserListProps {
@@ -32,6 +37,19 @@ export default function AdminUserList({
   const [isCreating, setIsCreating] = useState(false);
   const [notification, setNotification] = useState<Notification | null>(null);
   const [isDemo, setIsDemo] = useState(false);
+  // Thành viên chọn trong modal tạo tài khoản (tùy chọn)
+  const [createSelectedPerson, setCreateSelectedPerson] =
+    useState<PersonOption | null>(null);
+  // Tài khoản đang được gán thành viên từ bảng quản lý
+  const [assignUser, setAssignUser] = useState<AdminUserData | null>(null);
+  const [assignSelectedPerson, setAssignSelectedPerson] =
+    useState<PersonOption | null>(null);
+  const [isAssigning, setIsAssigning] = useState(false);
+
+  // Person đã liên kết tài khoản khác — loại khỏi kết quả tìm kiếm
+  const linkedPersonIds = users
+    .map((u) => u.person_id)
+    .filter((id): id is string => !!id);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -152,6 +170,93 @@ export default function AdminUserList({
     }
   };
 
+  const handleUnassignPerson = async (user: AdminUserData) => {
+    if (isDemo) {
+      showNotification(
+        "Đây là tài khoản demo cho mọi người sử dụng, vui lòng không thay đổi thông tin này.",
+        "info",
+      );
+      return;
+    }
+    const personLabel = user.person_full_name ?? "thành viên này";
+    if (
+      !confirm(
+        `Bạn có chắc chắn muốn hủy liên kết thành viên "${personLabel}" khỏi tài khoản ${user.email}? Tài khoản sẽ không còn thấy cây gia phả.`,
+      )
+    )
+      return;
+    try {
+      setLoadingId(user.id);
+      const result = await setUserPerson(user.id, null);
+
+      if (result?.error) {
+        showNotification(result.error, "error");
+        return;
+      }
+
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === user.id
+            ? { ...u, person_id: null, person_full_name: null }
+            : u,
+        ),
+      );
+      showNotification("Đã hủy liên kết thành viên thành công.", "success");
+    } catch (error: unknown) {
+      const msg =
+        error instanceof Error
+          ? error.message
+          : "Lỗi không xác định khi hủy liên kết";
+      showNotification(msg, "error");
+    } finally {
+      setLoadingId(null);
+    }
+  };
+
+  const handleAssignPerson = async () => {
+    if (!assignUser || !assignSelectedPerson) return;
+    if (isDemo) {
+      showNotification(
+        "Đây là trang demo, chức năng gán thành viên bị hạn chế.",
+        "info",
+      );
+      setAssignUser(null);
+      return;
+    }
+    setIsAssigning(true);
+    try {
+      const result = await setUserPerson(assignUser.id, assignSelectedPerson.id);
+
+      if (result?.error) {
+        showNotification(result.error, "error");
+        return;
+      }
+
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === assignUser.id
+            ? {
+                ...u,
+                person_id: assignSelectedPerson.id,
+                person_full_name: assignSelectedPerson.full_name,
+              }
+            : u,
+        ),
+      );
+      showNotification("Đã liên kết thành viên thành công.", "success");
+      setAssignUser(null);
+      setAssignSelectedPerson(null);
+    } catch (error: unknown) {
+      const msg =
+        error instanceof Error
+          ? error.message
+          : "Lỗi không xác định khi gán thành viên";
+      showNotification(msg, "error");
+    } finally {
+      setIsAssigning(false);
+    }
+  };
+
   const handleCreateUser = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (isDemo) {
@@ -257,7 +362,10 @@ export default function AdminUserList({
 
       <div className="flex justify-end">
         <button
-          onClick={() => setIsCreateModalOpen(true)}
+          onClick={() => {
+            setCreateSelectedPerson(null);
+            setIsCreateModalOpen(true);
+          }}
           className="btn-primary"
         >
           <svg
@@ -290,6 +398,9 @@ export default function AdminUserList({
                 </th>
                 <th className="px-6 py-4 text-stone-500 font-semibold text-xs">
                   Trạng thái
+                </th>
+                <th className="px-6 py-4 text-stone-500 font-semibold text-xs">
+                  Thành viên liên kết
                 </th>
                 <th className="px-6 py-4 text-stone-500 font-semibold text-xs">
                   Ngày tạo
@@ -364,6 +475,38 @@ export default function AdminUserList({
                       {user.is_active ? "Đã duyệt" : "Chờ duyệt"}
                     </button>
                   </td>
+                  <td className="px-6 py-4">
+                    {user.person_id ? (
+                      <div className="flex items-center gap-1.5">
+                        <Link
+                          href={`/dashboard/members/${user.person_id}`}
+                          className="font-medium text-stone-800 hover:text-amber-700 hover:underline underline-offset-2"
+                        >
+                          {user.person_full_name}
+                        </Link>
+                        <button
+                          title="Hủy liên kết thành viên"
+                          disabled={loadingId === user.id}
+                          onClick={() => handleUnassignPerson(user)}
+                          className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors disabled:opacity-50"
+                        >
+                          <Link2Off className="size-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        disabled={loadingId === user.id}
+                        onClick={() => {
+                          setAssignSelectedPerson(null);
+                          setAssignUser(user);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 hover:bg-amber-100 transition-colors disabled:opacity-50"
+                      >
+                        <UserPlus className="size-3.5" />
+                        Gán thành viên
+                      </button>
+                    )}
+                  </td>
                   <td className="px-6 py-4 text-stone-500">
                     {new Date(user.created_at).toLocaleDateString("vi-VN")}
                   </td>
@@ -389,7 +532,7 @@ export default function AdminUserList({
               {users.length === 0 && (
                 <tr>
                   <td
-                    colSpan={4}
+                    colSpan={6}
                     className="px-6 py-8 text-center text-stone-500"
                   >
                     Không tìm thấy người dùng nào.
@@ -475,6 +618,26 @@ export default function AdminUserList({
 
                 <div>
                   <label className="block text-sm font-medium text-stone-700 mb-1">
+                    Liên kết thành viên
+                  </label>
+                  <PersonSearchSelect
+                    selected={createSelectedPerson}
+                    onSelect={setCreateSelectedPerson}
+                    excludePersonIds={linkedPersonIds}
+                  />
+                  <input
+                    type="hidden"
+                    name="person_id"
+                    value={createSelectedPerson?.id ?? ""}
+                  />
+                  <p className="mt-1 text-xs text-stone-500">
+                    Tùy chọn. Tài khoản không phải admin sẽ chỉ thấy nhánh gia
+                    phả của thành viên được liên kết.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-stone-700 mb-1">
                     Trạng thái
                   </label>
                   <select
@@ -505,6 +668,72 @@ export default function AdminUserList({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Assign Person Modal */}
+      {assignUser && (
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-stone-900/40 backdrop-blur-sm transition-opacity duration-300">
+          <div className="bg-white/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-stone-200/60 w-full max-w-md overflow-hidden transform transition-all">
+            <div className="px-6 py-5 border-b border-stone-100/80 flex justify-between items-center bg-stone-50/50">
+              <h3 className="text-xl font-serif font-bold text-stone-800">
+                Gán Thành Viên
+              </h3>
+              <button
+                onClick={() => setAssignUser(null)}
+                className="text-stone-400 hover:text-stone-600 transition-colors size-8 flex items-center justify-center hover:bg-stone-100 rounded-full"
+              >
+                <svg
+                  className="size-5"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M6 18L18 6M6 6l12 12"
+                  />
+                </svg>
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <p className="text-sm text-stone-600">
+                Chọn thành viên trong cây để liên kết với tài khoản{" "}
+                <span className="font-semibold text-stone-800">
+                  {assignUser.email}
+                </span>
+                . Tài khoản không phải admin sẽ chỉ thấy nhánh gia phả của
+                thành viên này.
+              </p>
+
+              <PersonSearchSelect
+                selected={assignSelectedPerson}
+                onSelect={setAssignSelectedPerson}
+                excludePersonIds={linkedPersonIds}
+              />
+
+              <div className="mt-4 flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setAssignUser(null)}
+                  className="btn"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAssignPerson}
+                  disabled={!assignSelectedPerson || isAssigning}
+                  className="btn-primary disabled:opacity-50"
+                >
+                  {isAssigning ? "Đang xử lý..." : "Gán thành viên"}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

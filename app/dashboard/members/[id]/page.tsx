@@ -1,3 +1,4 @@
+import { getPersonAccount } from "@/app/actions/personAccount";
 import DeleteMemberButton from "@/components/DeleteMemberButton";
 import MemberDetailContent from "@/context/MemberDetailContent";
 import { getProfile, getSupabase } from "@/utils/supabase/queries";
@@ -41,6 +42,9 @@ export default async function MemberDetailPage({ params }: PageProps) {
     privateData = data;
   }
 
+  // Fetch Linked Account if Admin/Editor
+  const linkedAccount = canEdit ? await getPersonAccount(id) : null;
+
   return (
     <div className="flex-1 w-full relative flex flex-col pb-8">
       {/* Decorative background blurs */}
@@ -78,6 +82,7 @@ export default async function MemberDetailPage({ params }: PageProps) {
             privateData={privateData}
             isAdmin={isAdmin}
             canEdit={canEdit}
+            linkedAccount={linkedAccount}
           />
         </div>
       </main>

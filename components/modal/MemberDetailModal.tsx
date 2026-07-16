@@ -2,12 +2,13 @@
 
 import MemberDetailContent from "@/context/MemberDetailContent";
 import MemberForm from "@/components/MemberForm";
-import { Person } from "@/types";
+import { getPersonAccount } from "@/app/actions/personAccount";
+import { Person, PersonAccountData } from "@/types";
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertCircle, ArrowLeft, Edit2, ExternalLink, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useMemberListView } from "@/context/MemberListContext";
 import { useUser } from "@/components/UserProvider";
 
@@ -31,6 +32,9 @@ export default function MemberDetailModal() {
     string,
     unknown
   > | null>(null);
+  const [linkedAccount, setLinkedAccount] = useState<PersonAccountData | null>(
+    null,
+  );
 
   const closeModal = () => {
     setMemberModalId(null);
@@ -38,8 +42,14 @@ export default function MemberDetailModal() {
     setIsEditing(false);
   };
 
+  // Đánh dấu lượt fetch mới nhất — modal không remount khi đổi member nên
+  // kết quả trễ của member trước không được ghi đè dữ liệu member hiện tại
+  const fetchIdRef = useRef(0);
+
   const fetchData = useCallback(
     async (id: string) => {
+      const fetchId = ++fetchIdRef.current;
+      const isStale = () => fetchId !== fetchIdRef.current;
       setLoading(true);
       setError(null);
       try {
@@ -49,6 +59,7 @@ export default function MemberDetailModal() {
           .select("*")
           .eq("id", id)
           .single();
+        if (isStale()) return;
 
         if (personError || !personData) {
           throw new Error("Không thể tải thông tin thành viên.");
@@ -62,19 +73,30 @@ export default function MemberDetailModal() {
             .select("*")
             .eq("person_id", id)
             .single();
+          if (isStale()) return;
           setPrivateData(privData || {});
         } else {
           setPrivateData(null);
         }
+
+        // 3. Fetch Linked Account if can edit (admin/editor)
+        if (canEdit) {
+          const account = await getPersonAccount(id);
+          if (isStale()) return;
+          setLinkedAccount(account);
+        } else {
+          setLinkedAccount(null);
+        }
       } catch (err) {
+        if (isStale()) return;
         console.error("Error fetching member details:", err);
         // @ts-expect-error - err is caught as unknown, but we check for message
         setError(err?.message || "Đã xảy ra lỗi hệ thống.");
       } finally {
-        setLoading(false);
+        if (!isStale()) setLoading(false);
       }
     },
-    [isAdmin, supabase],
+    [isAdmin, canEdit, supabase],
   );
 
   // Sync state with URL parameter or create mode
@@ -96,6 +118,7 @@ export default function MemberDetailModal() {
       timeoutId = setTimeout(() => {
         setPerson(null);
         setPrivateData(null);
+        setLinkedAccount(null);
         setError(null);
         setIsEditing(false);
       }, 300);
@@ -309,6 +332,7 @@ export default function MemberDetailModal() {
                     privateData={privateData}
                     isAdmin={isAdmin}
                     canEdit={canEdit}
+                    linkedAccount={linkedAccount}
                   />
                 </motion.div>
               ) : null}
