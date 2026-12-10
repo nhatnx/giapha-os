@@ -26,23 +26,23 @@ export default function PersonSearchSelect({
 }: Readonly<PersonSearchSelectProps>) {
   const { supabase } = useUser();
   const [searchTerm, setSearchTerm] = useState("");
-  const [results, setResults] = useState<PersonOption[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
+  // Kết quả gắn với từ khoá đã tìm — trạng thái "đang tìm" được suy ra khi render
+  // (từ khoá hiện tại chưa có kết quả) thay vì setState trong effect
+  const [result, setResult] = useState<{
+    term: string;
+    items: PersonOption[];
+  }>({ term: "", items: [] });
 
+  const term = searchTerm.trim();
   // Chuỗi ổn định để dùng làm dependency (mảng prop đổi identity mỗi render)
   const excludeKey = excludePersonIds.join(",");
 
   useEffect(() => {
-    const term = searchTerm.trim();
-    if (term.length < 2) {
-      setResults([]);
-      setIsSearching(false);
-      return;
-    }
+    if (term.length < 2) return;
 
     let cancelled = false;
     const timeoutId = setTimeout(async () => {
-      setIsSearching(true);
+      let items: PersonOption[] = [];
       try {
         let query = supabase
           .from("persons")
@@ -53,20 +53,21 @@ export default function PersonSearchSelect({
           query = query.not("id", "in", `(${excludeKey})`);
         }
         const { data, error } = await query.limit(8);
-
-        if (!cancelled) {
-          setResults(error ? [] : ((data as PersonOption[]) ?? []));
-        }
-      } finally {
-        if (!cancelled) setIsSearching(false);
+        if (!error) items = (data as PersonOption[]) ?? [];
+      } catch (err) {
+        console.error("Failed to search persons:", err);
       }
+      if (!cancelled) setResult({ term, items });
     }, 300);
 
     return () => {
       cancelled = true;
       clearTimeout(timeoutId);
     };
-  }, [searchTerm, supabase]);
+  }, [term, supabase, excludeKey]);
+
+  const isSearching = term.length >= 2 && result.term !== term;
+  const results = result.term === term ? result.items : [];
 
   if (selected) {
     return (
@@ -108,7 +109,7 @@ export default function PersonSearchSelect({
         />
       </div>
 
-      {searchTerm.trim().length >= 2 && (
+      {term.length >= 2 && (
         <div className="absolute z-10 mt-1 w-full bg-white border border-stone-200 rounded-lg shadow-lg max-h-56 overflow-y-auto">
           {isSearching ? (
             <p className="px-3 py-2.5 text-sm text-stone-500">Đang tìm...</p>
@@ -120,7 +121,6 @@ export default function PersonSearchSelect({
                 onClick={() => {
                   onSelect(p);
                   setSearchTerm("");
-                  setResults([]);
                 }}
                 className="w-full text-left px-3 py-2.5 text-sm hover:bg-amber-50 transition-colors flex items-center justify-between gap-2"
               >

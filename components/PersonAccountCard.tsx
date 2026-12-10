@@ -213,18 +213,23 @@ export default function PersonAccountCard({
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [notification, setNotification] = useState<Notification | null>(null);
-  const [isDemo, setIsDemo] = useState(false);
 
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      setIsDemo(window.location.hostname === config.demoDomain);
-    }
-  }, []);
+  // Chỉ dùng trong event handler (luôn chạy ở client) nên tính tại thời điểm gọi
+  const isDemo = () => window.location.hostname === config.demoDomain;
 
-  // Đồng bộ lại khi modal chuyển sang person khác (component không remount)
-  useEffect(() => {
+  // Đồng bộ lại khi modal chuyển sang person khác (component không remount):
+  // so với props lần render trước thay vì setState trong effect
+  const [syncedFrom, setSyncedFrom] = useState({
+    personId,
+    initialLinkedAccount,
+  });
+  if (
+    syncedFrom.personId !== personId ||
+    syncedFrom.initialLinkedAccount !== initialLinkedAccount
+  ) {
+    setSyncedFrom({ personId, initialLinkedAccount });
     setLinkedAccount(initialLinkedAccount);
-  }, [personId, initialLinkedAccount]);
+  }
 
   const showNotification = (
     message: string,
@@ -241,7 +246,7 @@ export default function PersonAccountCard({
 
   const handleAssign = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (isDemo) {
+    if (isDemo()) {
       showNotification(
         "Đây là trang demo, chức năng gán tài khoản bị hạn chế.",
         "info",
@@ -276,7 +281,7 @@ export default function PersonAccountCard({
   };
 
   const handleUnassign = async () => {
-    if (isDemo) {
+    if (isDemo()) {
       showNotification(
         "Đây là tài khoản demo cho mọi người sử dụng, vui lòng không thay đổi thông tin này.",
         "info",
