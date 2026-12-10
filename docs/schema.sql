@@ -87,6 +87,11 @@ CREATE TABLE IF NOT EXISTS public.persons (
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS person_id UUID REFERENCES public.persons(id) ON DELETE SET NULL;
 
+-- Người tạo person — editor luôn thấy/sửa được person do chính mình tạo, kể cả khi
+-- chưa nối vào nhánh (vd. vừa tạo xong, chưa thêm quan hệ)
+ALTER TABLE public.persons
+  ADD COLUMN IF NOT EXISTS created_by UUID REFERENCES auth.users(id) ON DELETE SET NULL DEFAULT auth.uid();
+
 -- PERSON_DETAILS_PRIVATE (Sensitive data with restricted RLS)
 CREATE TABLE IF NOT EXISTS public.person_details_private (
   person_id UUID REFERENCES public.persons(id) ON DELETE CASCADE PRIMARY KEY,
@@ -150,6 +155,7 @@ CREATE INDEX IF NOT EXISTS idx_profiles_is_active ON public.profiles(is_active);
 -- Mỗi person chỉ được liên kết với tối đa 1 tài khoản (NULL không giới hạn)
 CREATE UNIQUE INDEX IF NOT EXISTS idx_profiles_person_id_unique
   ON public.profiles(person_id) WHERE person_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_persons_created_by ON public.persons(created_by);
 
 -- Custom events lookups
 CREATE INDEX IF NOT EXISTS idx_custom_events_date ON public.custom_events(event_date);
@@ -192,32 +198,47 @@ $$;
 revoke all on function public.is_editor() from public;
 grant execute on function public.is_editor() to authenticated;
 
--- Hàm tính tập person hiển thị cho 1 gốc: toàn bộ tổ tiên + toàn bộ hậu duệ
--- + vợ/chồng của từng người trong chuỗi đó (1 bậc).
+-- Hàm tính tập person hiển thị cho 1 gốc = những người có HUYẾT THỐNG với gốc
+-- + vợ/chồng của họ:
+--   1. ancestors: gốc + toàn bộ tổ tiên (cha mẹ, ông bà, ...)
+--   2. blood: toàn bộ hậu duệ của mọi người trong ancestors → gồm anh chị em,
+--      cô dì chú bác, anh chị em họ, cháu, ... (mọi người chung tổ tiên với gốc)
+--   3. + vợ/chồng của từng người trong blood (CHỈ 1 bậc: không lan sang cha mẹ,
+--      anh chị em hay con riêng của vợ/chồng — đó là nhánh không cùng huyết thống)
+-- Con dâu/con rể (persons.is_in_law = true): thấy GỘP cả nhánh huyết thống của
+-- chính mình lẫn nhánh của vợ/chồng (bước 1 bắt đầu từ cả gốc và vợ/chồng).
 -- Quy ước quan hệ cha/mẹ-con: person_a = cha/mẹ, person_b = con.
+-- Con nuôi (adopted_child) được tính như huyết thống.
 -- Chỉ dùng nội bộ (được gọi từ các hàm SECURITY DEFINER khác) — không grant cho authenticated
 -- vì nếu gọi trực tiếp qua PostgREST sẽ lộ cấu trúc cây từ UUID bất kỳ.
 CREATE OR REPLACE FUNCTION public.get_visible_person_ids(root_person_id uuid)
 RETURNS TABLE(person_id uuid)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
 AS $$
-  WITH RECURSIVE ancestors AS (
+  WITH RECURSIVE roots AS (
     SELECT root_person_id AS id
+    UNION
+    SELECT CASE WHEN r.person_a = root_person_id THEN r.person_b ELSE r.person_a END
+    FROM public.relationships r
+    JOIN public.persons p ON p.id = root_person_id AND p.is_in_law
+    WHERE r.type = 'marriage' AND root_person_id IN (r.person_a, r.person_b)
+  ),
+  ancestors AS (
+    SELECT id FROM roots
     UNION
     SELECT r.person_a FROM ancestors a
     JOIN public.relationships r ON r.person_b = a.id AND r.type IN ('biological_child','adopted_child')
   ),
-  descendants AS (
-    SELECT root_person_id AS id
+  blood AS (
+    SELECT id FROM ancestors
     UNION
-    SELECT r.person_b FROM descendants d
-    JOIN public.relationships r ON r.person_a = d.id AND r.type IN ('biological_child','adopted_child')
+    SELECT r.person_b FROM blood b
+    JOIN public.relationships r ON r.person_a = b.id AND r.type IN ('biological_child','adopted_child')
   ),
-  core AS (SELECT id FROM ancestors UNION SELECT id FROM descendants),
   with_spouses AS (
-    SELECT id FROM core
-    UNION SELECT r.person_b FROM core c JOIN public.relationships r ON r.person_a = c.id AND r.type = 'marriage'
-    UNION SELECT r.person_a FROM core c JOIN public.relationships r ON r.person_b = c.id AND r.type = 'marriage'
+    SELECT id FROM blood
+    UNION SELECT r.person_b FROM blood b JOIN public.relationships r ON r.person_a = b.id AND r.type = 'marriage'
+    UNION SELECT r.person_a FROM blood b JOIN public.relationships r ON r.person_b = b.id AND r.type = 'marriage'
   )
   SELECT id FROM with_spouses;
 $$;
@@ -231,6 +252,8 @@ REVOKE ALL ON FUNCTION public.current_person_id() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.current_person_id() TO authenticated;
 
 -- Tập person hiển thị của CHÍNH tài khoản hiện tại — dùng trong RLS policy.
+-- = nhánh của person đã liên kết + các person do chính tài khoản tạo ra.
+-- Với editor đây cũng là phạm vi được GHI (thêm/sửa/xoá person và quan hệ).
 -- (Policy chạy với quyền của người truy vấn nên hàm này phải grant cho authenticated;
 -- nó chỉ trả về tập của chính caller nên không lộ thêm dữ liệu.)
 CREATE OR REPLACE FUNCTION public.get_my_visible_person_ids()
@@ -239,7 +262,10 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
 AS $$
   SELECT v.person_id
   FROM public.get_visible_person_ids(public.current_person_id()) v
-  WHERE v.person_id IS NOT NULL;
+  WHERE v.person_id IS NOT NULL
+  UNION
+  SELECT p.id FROM public.persons p
+  WHERE auth.uid() IS NOT NULL AND p.created_by = auth.uid();
 $$;
 REVOKE ALL ON FUNCTION public.get_my_visible_person_ids() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.get_my_visible_person_ids() TO authenticated;
@@ -247,15 +273,11 @@ GRANT EXECUTE ON FUNCTION public.get_my_visible_person_ids() TO authenticated;
 -- Kiểm tra 1 person có nằm trong tập hiển thị của caller không
 -- (dùng cho kiểm tra đơn lẻ trong các RPC liên kết tài khoản)
 CREATE OR REPLACE FUNCTION public.can_view_person(target_person_id uuid)
-RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
 AS $$
-DECLARE cid uuid;
-BEGIN
-  IF public.is_admin() THEN RETURN true; END IF;
-  cid := public.current_person_id();
-  IF cid IS NULL THEN RETURN false; END IF;
-  RETURN EXISTS (SELECT 1 FROM public.get_visible_person_ids(cid) v WHERE v.person_id = target_person_id);
-END; $$;
+  SELECT public.is_admin()
+    OR EXISTS (SELECT 1 FROM public.get_my_visible_person_ids() v WHERE v.person_id = target_person_id);
+$$;
 REVOKE ALL ON FUNCTION public.can_view_person(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.can_view_person(uuid) TO authenticated;
 
@@ -268,13 +290,17 @@ CREATE POLICY "Admins can view all profiles" ON public.profiles FOR SELECT USING
 
 -- PERSONS POLICIES
 -- Chỉ thấy person trong tập hiển thị của tài khoản (admin thấy tất cả;
--- tài khoản chưa liên kết person nào thấy cây rỗng)
+-- tài khoản chưa liên kết person nào thấy cây rỗng).
+-- `created_by = auth.uid()` phải kiểm tra trực tiếp trên dòng: hàm STABLE
+-- get_my_visible_person_ids() không thấy dòng vừa INSERT trong cùng câu lệnh,
+-- nên INSERT ... RETURNING của editor sẽ bị chặn nếu chỉ dựa vào hàm.
 DROP POLICY IF EXISTS "Enable read access for authenticated users" ON public.persons;
 DROP POLICY IF EXISTS "Scoped read access for authenticated users" ON public.persons;
 CREATE POLICY "Scoped read access for authenticated users" ON public.persons
 FOR SELECT TO authenticated
 USING (
   public.is_admin()
+  OR created_by = auth.uid()
   OR id IN (SELECT person_id FROM public.get_my_visible_person_ids())
 );
 
@@ -283,9 +309,19 @@ DROP POLICY IF EXISTS "Admins can insert persons" ON public.persons;
 DROP POLICY IF EXISTS "Admins can update persons" ON public.persons;
 DROP POLICY IF EXISTS "Admins can delete persons" ON public.persons;
 
-CREATE POLICY "Admins and Editors can insert persons" ON public.persons FOR INSERT TO authenticated WITH CHECK (public.is_admin() OR public.is_editor());
-CREATE POLICY "Admins and Editors can update persons" ON public.persons FOR UPDATE TO authenticated USING (public.is_admin() OR public.is_editor()) WITH CHECK (public.is_admin() OR public.is_editor());
-CREATE POLICY "Admins and Editors can delete persons" ON public.persons FOR DELETE TO authenticated USING (public.is_admin() OR public.is_editor());
+-- Admin ghi toàn bộ. Editor chỉ ghi trong phạm vi của mình (get_my_visible_person_ids);
+-- person editor tạo mới phải ghi created_by = chính editor (mặc định auth.uid())
+-- để nó thuộc phạm vi của editor ngay khi tạo.
+DROP POLICY IF EXISTS "Admins and Editors can insert persons" ON public.persons;
+DROP POLICY IF EXISTS "Admins and Editors can update persons" ON public.persons;
+DROP POLICY IF EXISTS "Admins and Editors can delete persons" ON public.persons;
+CREATE POLICY "Admins and Editors can insert persons" ON public.persons FOR INSERT TO authenticated
+WITH CHECK (public.is_admin() OR (public.is_editor() AND created_by = auth.uid()));
+CREATE POLICY "Admins and Editors can update persons" ON public.persons FOR UPDATE TO authenticated
+USING (public.is_admin() OR (public.is_editor() AND (created_by = auth.uid() OR id IN (SELECT person_id FROM public.get_my_visible_person_ids()))))
+WITH CHECK (public.is_admin() OR (public.is_editor() AND (created_by = auth.uid() OR id IN (SELECT person_id FROM public.get_my_visible_person_ids()))));
+CREATE POLICY "Admins and Editors can delete persons" ON public.persons FOR DELETE TO authenticated
+USING (public.is_admin() OR (public.is_editor() AND (created_by = auth.uid() OR id IN (SELECT person_id FROM public.get_my_visible_person_ids()))));
 
 -- PERSON_DETAILS_PRIVATE POLICIES
 DROP POLICY IF EXISTS "Admins can view private details" ON public.person_details_private;
@@ -303,9 +339,8 @@ FOR SELECT TO authenticated
 USING (
   public.is_admin()
   OR (
-    SELECT COUNT(DISTINCT v.person_id) = 2
-    FROM public.get_my_visible_person_ids() v
-    WHERE v.person_id IN (person_a, person_b)
+    person_a IN (SELECT person_id FROM public.get_my_visible_person_ids())
+    AND person_b IN (SELECT person_id FROM public.get_my_visible_person_ids())
   )
 );
 
@@ -314,9 +349,46 @@ DROP POLICY IF EXISTS "Admins can insert relationships" ON public.relationships;
 DROP POLICY IF EXISTS "Admins can update relationships" ON public.relationships;
 DROP POLICY IF EXISTS "Admins can delete relationships" ON public.relationships;
 
-CREATE POLICY "Admins and Editors can insert relationships" ON public.relationships FOR INSERT TO authenticated WITH CHECK (public.is_admin() OR public.is_editor());
-CREATE POLICY "Admins and Editors can update relationships" ON public.relationships FOR UPDATE TO authenticated USING (public.is_admin() OR public.is_editor()) WITH CHECK (public.is_admin() OR public.is_editor());
-CREATE POLICY "Admins and Editors can delete relationships" ON public.relationships FOR DELETE TO authenticated USING (public.is_admin() OR public.is_editor());
+-- Editor chỉ thêm/sửa/xoá quan hệ khi CẢ HAI đầu thuộc phạm vi của mình —
+-- tránh việc nối person ngoài nhánh vào để tự mở rộng phạm vi xem.
+DROP POLICY IF EXISTS "Admins and Editors can insert relationships" ON public.relationships;
+DROP POLICY IF EXISTS "Admins and Editors can update relationships" ON public.relationships;
+DROP POLICY IF EXISTS "Admins and Editors can delete relationships" ON public.relationships;
+CREATE POLICY "Admins and Editors can insert relationships" ON public.relationships FOR INSERT TO authenticated
+WITH CHECK (
+  public.is_admin()
+  OR (
+    public.is_editor()
+    AND person_a IN (SELECT person_id FROM public.get_my_visible_person_ids())
+    AND person_b IN (SELECT person_id FROM public.get_my_visible_person_ids())
+  )
+);
+CREATE POLICY "Admins and Editors can update relationships" ON public.relationships FOR UPDATE TO authenticated
+USING (
+  public.is_admin()
+  OR (
+    public.is_editor()
+    AND person_a IN (SELECT person_id FROM public.get_my_visible_person_ids())
+    AND person_b IN (SELECT person_id FROM public.get_my_visible_person_ids())
+  )
+)
+WITH CHECK (
+  public.is_admin()
+  OR (
+    public.is_editor()
+    AND person_a IN (SELECT person_id FROM public.get_my_visible_person_ids())
+    AND person_b IN (SELECT person_id FROM public.get_my_visible_person_ids())
+  )
+);
+CREATE POLICY "Admins and Editors can delete relationships" ON public.relationships FOR DELETE TO authenticated
+USING (
+  public.is_admin()
+  OR (
+    public.is_editor()
+    AND person_a IN (SELECT person_id FROM public.get_my_visible_person_ids())
+    AND person_b IN (SELECT person_id FROM public.get_my_visible_person_ids())
+  )
+);
 
 -- CUSTOM_EVENTS POLICIES
 ALTER TABLE public.custom_events ENABLE ROW LEVEL SECURITY;

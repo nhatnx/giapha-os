@@ -64,6 +64,9 @@ export interface Person {
   birth_order: number | null;
   generation: number | null;
   other_names: string | null;
+
+  // Tài khoản đã tạo person (DB tự gán auth.uid(); NULL với dữ liệu cũ)
+  created_by?: string | null;
 }
 
 export interface Relationship {

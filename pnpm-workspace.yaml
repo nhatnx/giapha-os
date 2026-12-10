@@ -1,6 +1,0 @@
-allowBuilds:
-  core-js: false
-  sharp: true
-  unrs-resolver: true
-# exFAT/FAT drives không hỗ trợ symlink — dùng layout hoisted thay vì symlinked store
-nodeLinker: hoisted
