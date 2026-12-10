@@ -9,8 +9,17 @@ export interface Profile {
   id: string;
   role: UserRole;
   is_active: boolean;
+  person_id: string | null;
   created_at: string;
   updated_at: string;
+}
+
+// Tài khoản đang liên kết với 1 person (RPC get_person_account)
+export interface PersonAccountData {
+  user_id: string;
+  email: string;
+  role: UserRole;
+  is_active: boolean;
 }
 
 export interface AdminUserData {
@@ -19,6 +28,9 @@ export interface AdminUserData {
   role: UserRole;
   is_active: boolean;
   created_at: string;
+  // Thành viên đang liên kết với tài khoản (RPC get_admin_users)
+  person_id: string | null;
+  person_full_name: string | null;
 }
 
 export interface Person {
@@ -52,6 +64,9 @@ export interface Person {
   birth_order: number | null;
   generation: number | null;
   other_names: string | null;
+
+  // Tài khoản đã tạo person (DB tự gán auth.uid(); NULL với dữ liệu cũ)
+  created_by?: string | null;
 }
 
 export interface Relationship {
